@@ -1,0 +1,281 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Mindora Browser</title>
+    
+    <link href="https://fonts.googleapis.com/css2?family=Roboto:wght@300;400;500;700&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0/css/all.min.css">
+
+    <style>
+        :root {
+            --chrome-bg: #dee1e6;
+            --tab-active: #ffffff;
+            --tab-inactive: #9aa0a6;
+            --toolbar-bg: #ffffff;
+            --google-blue: #1a73e8;
+            --border: #dadce0;
+        }
+
+        * { margin: 0; padding: 0; box-sizing: border-box; font-family: 'Roboto', sans-serif; }
+        body { background-color: var(--chrome-bg); height: 100vh; display: flex; flex-direction: column; overflow: hidden; }
+
+        /* --- TABS --- */
+        .tab-strip {
+            height: 40px; display: flex; align-items: flex-end; padding-left: 8px; gap: 4px; padding-top: 8px;
+        }
+        .tab {
+            width: 200px; height: 32px; background: #bdc1c6; border-radius: 8px 8px 0 0;
+            display: flex; align-items: center; padding: 0 12px; font-size: 12px; color: #3c4043;
+            cursor: pointer; position: relative; transition: 0.2s;
+        }
+        .tab.active { background: var(--tab-active); z-index: 5; color: #202124; }
+        .tab-title { flex: 1; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+        .close-tab { font-size: 14px; margin-left: 5px; border-radius: 50%; width: 16px; height: 16px; display: flex; align-items: center; justify-content: center; }
+        .close-tab:hover { background: #dadce0; }
+        .new-tab-btn { padding: 8px; cursor: pointer; color: #5f6368; }
+
+        /* --- TOOLBAR --- */
+        .toolbar {
+            height: 48px; background: var(--toolbar-bg); display: flex; align-items: center;
+            padding: 0 10px; gap: 10px; border-bottom: 1px solid var(--border);
+        }
+        .nav-icons i { padding: 8px; border-radius: 50%; cursor: pointer; color: #5f6368; }
+        .nav-icons i:hover { background: #f1f3f4; }
+
+        .omnibox {
+            flex: 1; height: 34px; background: #f1f3f4; border-radius: 17px;
+            display: flex; align-items: center; padding: 0 15px; border: 1px solid transparent;
+        }
+        .omnibox:focus-within { background: #fff; box-shadow: 0 0 0 2px #c2e7ff; }
+        .omnibox input { border: none; outline: none; background: transparent; width: 100%; font-size: 14px; }
+
+        /* --- VIEWPORT --- */
+        .content-area { flex: 1; background: white; position: relative; }
+        .tab-content { display: none; width: 100%; height: 100%; position: absolute; top: 0; left: 0; overflow-y: auto; }
+        .tab-content.active { display: block; }
+
+        /* Virtual Website/App Frame */
+        .web-frame { width: 100%; height: 100%; border: none; display: flex; flex-direction: column; }
+        .google-home { display: flex; flex-direction: column; align-items: center; padding-top: 80px; }
+        .logo { font-size: 70px; font-weight: bold; margin-bottom: 30px; }
+        .logo span:nth-child(odd) { color: #4285F4; }
+        .logo span:nth-child(even) { color: #EA4335; }
+
+        .search-wrapper { width: 500px; max-width: 90%; position: relative; }
+        .search-bar { width: 100%; padding: 12px 20px 12px 45px; border-radius: 24px; border: 1px solid var(--border); font-size: 16px; outline: none; }
+        .search-bar:hover { box-shadow: 0 1px 6px rgba(0,0,0,0.2); }
+        .search-icon { position: absolute; left: 15px; top: 15px; color: #9aa0a6; }
+
+        /* Virtual App Style (Opening APK content) */
+        .app-container { padding: 40px; text-align: center; }
+        .app-header { display: flex; align-items: center; justify-content: center; gap: 20px; margin-bottom: 30px; }
+        .app-icon { width: 100px; height: 100px; border-radius: 20px; box-shadow: 0 4px 10px rgba(0,0,0,0.1); }
+        .run-btn { background: var(--google-blue); color: white; padding: 12px 40px; border-radius: 24px; border: none; font-weight: bold; cursor: pointer; margin-top: 20px; }
+
+        /* Search Results */
+        .results-container { padding: 20px 10%; }
+        .res-card { margin-bottom: 25px; cursor: pointer; }
+        .res-card h3 { color: #1a0dab; font-weight: 400; }
+        .res-card cite { color: #202124; font-style: normal; font-size: 14px; }
+    </style>
+</head>
+<body>
+
+    <div class="tab-strip" id="tab-strip">
+        <div class="new-tab-btn" onclick="createNewTab()"><i class="fas fa-plus"></i></div>
+    </div>
+
+    <div class="toolbar">
+        <div class="nav-icons">
+            <i class="fas fa-arrow-left"></i>
+            <i class="fas fa-arrow-right"></i>
+            <i class="fas fa-redo"></i>
+        </div>
+        <div class="omnibox">
+            <i class="fas fa-lock" style="font-size: 12px; margin-right: 10px; color: #5f6368;"></i>
+            <input type="text" id="omnibox-input" placeholder="Search Mindora or type URL">
+        </div>
+        <div class="nav-icons">
+            <i class="fas fa-history" onclick="toggleHistory()"></i>
+            <i class="fas fa-user-circle"></i>
+        </div>
+    </div>
+
+    <div class="content-area" id="viewport">
+        </div>
+
+    <script src="https://www.gstatic.com/firebasejs/9.6.1/firebase-app-compat.js"></script>
+    <script src="https://www.gstatic.com/firebasejs/9.6.1/firebase-database-compat.js"></script>
+
+    <script>
+        const firebaseConfig = {
+            apiKey: "AIzaSyD3Q7b0HxEYfQylefTC--o2GyMMzxVDJ4E",
+            authDomain: "mindora-94a67.firebaseapp.com",
+            databaseURL: "https://mindora-94a67-default-rtdb.firebaseio.com",
+            projectId: "mindora-94a67",
+            storageBucket: "mindora-94a67.firebasestorage.app",
+            messagingSenderId: "142867336914",
+            appId: "1:142867336914:web:59c51df72a16e365cf670b"
+        };
+        firebase.initializeApp(firebaseConfig);
+        const db = firebase.database();
+
+        let tabs = [];
+        let activeTabId = null;
+
+        // --- TAB MANAGEMENT ---
+
+        function createNewTab(url = 'home') {
+            const id = Date.now();
+            const newTab = { id, url, title: 'New Tab', type: 'home' };
+            tabs.push(newTab);
+            renderTabs();
+            switchTab(id);
+        }
+
+        function renderTabs() {
+            const strip = document.getElementById('tab-strip');
+            const newBtn = strip.querySelector('.new-tab-btn');
+            strip.querySelectorAll('.tab').forEach(t => t.remove());
+
+            tabs.forEach(tab => {
+                const tabEl = document.createElement('div');
+                tabEl.className = `tab ${tab.id === activeTabId ? 'active' : ''}`;
+                tabEl.onclick = () => switchTab(tab.id);
+                tabEl.innerHTML = `
+                    <span class="tab-title">${tab.title}</span>
+                    <span class="close-tab" onclick="closeTab(event, ${tab.id})">&times;</span>
+                `;
+                strip.insertBefore(tabEl, newBtn);
+            });
+        }
+
+        function switchTab(id) {
+            activeTabId = id;
+            const tab = tabs.find(t => t.id === id);
+            
+            // Update Omnibox
+            const input = document.getElementById('omnibox-input');
+            input.value = tab.url === 'home' ? '' : `https://${tab.url}`;
+
+            renderTabs();
+            renderViewport();
+        }
+
+        function closeTab(e, id) {
+            e.stopPropagation();
+            tabs = tabs.filter(t => t.id !== id);
+            if (activeTabId === id && tabs.length > 0) {
+                activeTabId = tabs[tabs.length - 1].id;
+            } else if (tabs.length === 0) {
+                createNewTab();
+            }
+            renderTabs();
+            renderViewport();
+        }
+
+        // --- VIEWPORT RENDERING ---
+
+        function renderViewport() {
+            const viewport = document.getElementById('viewport');
+            viewport.innerHTML = '';
+
+            const tab = tabs.find(t => t.id === activeTabId);
+            const container = document.createElement('div');
+            container.className = 'tab-content active';
+
+            if (tab.type === 'home') {
+                container.innerHTML = `
+                    <div class="google-home">
+                        <div class="logo"><span>M</span><span>i</span><span>n</span><span>d</span><span>o</span><span>r</span><span>a</span></div>
+                        <div class="search-wrapper">
+                            <i class="fas fa-search search-icon"></i>
+                            <input type="text" class="search-bar" placeholder="Search Mindora apps..." onkeypress="handleSearch(event)">
+                        </div>
+                    </div>`;
+            } else if (tab.type === 'results') {
+                container.innerHTML = `<div class="results-container"><h2>Search results for "${tab.query}"</h2><div id="res-list">Loading...</div></div>`;
+                fetchSearchResults(tab.query, container);
+            } else if (tab.type === 'app') {
+                container.innerHTML = `
+                    <div class="app-container">
+                        <div class="app-header">
+                            <img src="${tab.app.icon}" class="app-icon">
+                            <div>
+                                <h1>${tab.app.name}</h1>
+                                <p>Running on Mindora Engine</p>
+                            </div>
+                        </div>
+                        <div style="background:#000; color:#0f0; padding:20px; font-family:monospace; border-radius:8px; height:300px; text-align:left;">
+                            > Initializing APK: ${tab.app.apkName}...<br>
+                            > Loading Assets...<br>
+                            > App "${tab.app.name}" is now running in cloud-mode.<br><br>
+                            [ Virtual Interface Ready ]
+                        </div>
+                        <button class="run-btn">Interact with App</button>
+                    </div>`;
+            }
+
+            viewport.appendChild(container);
+        }
+
+        // --- BROWSER ACTIONS ---
+
+        function handleSearch(e) {
+            if (e.key === 'Enter') {
+                const query = e.target.value;
+                const tab = tabs.find(t => t.id === activeTabId);
+                tab.type = 'results';
+                tab.query = query;
+                tab.title = query + " - Search";
+                tab.url = `mindora.com/search?q=${query}`;
+                switchTab(activeTabId);
+            }
+        }
+
+        function fetchSearchResults(query, container) {
+            db.ref('apps').once('value', snap => {
+                const list = container.querySelector('#res-list');
+                list.innerHTML = '';
+                snap.forEach(child => {
+                    const app = child.val();
+                    if (app.status === 'Approved' && app.name.toLowerCase().includes(query.toLowerCase())) {
+                        const div = document.createElement('div');
+                        div.className = 'res-card';
+                        div.innerHTML = `<cite>${app.domain}</cite><h3>${app.name}</h3><p>${app.description}</p>`;
+                        div.onclick = () => openApp(app);
+                        list.appendChild(div);
+                    }
+                });
+            });
+        }
+
+        function openApp(app) {
+            const tab = tabs.find(t => t.id === activeTabId);
+            tab.type = 'app';
+            tab.app = app;
+            tab.title = app.name;
+            tab.url = app.domain;
+            switchTab(activeTabId);
+            
+            // Save to virtual history
+            db.ref('history').push({ title: app.name, url: app.domain, time: Date.now() });
+        }
+
+        function toggleHistory() {
+            alert("History tracked in database. New tab created for browsing history.");
+            createNewTab();
+            const tab = tabs[tabs.length-1];
+            tab.title = "History";
+            tab.url = "mindora://history";
+            switchTab(tab.id);
+        }
+
+        // Initial Tab
+        createNewTab();
+
+    </script>
+</body>
+</html>
